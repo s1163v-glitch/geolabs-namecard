@@ -1,0 +1,1038 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+
+// 재사용 가능한 입력 필드 컴포넌트
+const InputGroup = ({ label, name, value, onChange }) => (
+  <div className="flex flex-col space-y-1">
+    <label htmlFor={name} className="text-sm font-medium text-gray-700">{label}</label>
+    <input
+      type="text"
+      id={name}
+      name={name}
+      value={value}
+      onChange={onChange}
+      className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-200"
+    />
+  </div>
+);
+
+// 재사용 가능한 템플릿 선택 카드 컴포넌트
+const TemplateCard = ({ title, description, image, selected, onClick }) => (
+  <button
+    onClick={onClick}
+    className={`p-4 rounded-xl border-2 transition-colors duration-200 flex space-x-4 items-center ${
+      selected
+        ? 'border-blue-500 bg-blue-50 shadow-md'
+        : 'border-gray-300 hover:border-gray-400'
+    }`}
+  >
+    <div className="w-[94px] h-[54px] flex-shrink-0 relative overflow-hidden rounded-lg bg-gray-100">
+      <img
+        src={image}
+        alt={`${title} template thumbnail`}
+        className="absolute inset-0 w-full h-full object-cover"
+      />
+    </div>
+    <div className="flex-grow text-left">
+      <h3 className="text-lg font-semibold">{title}</h3>
+      <p className="text-sm text-gray-500">{description}</p>
+    </div>
+    {selected && (
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        className="h-6 w-6 text-blue-500 flex-shrink-0"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={2}
+          d="M5 13l4 4L19 7"
+        />
+      </svg>
+    )}
+  </button>
+);
+
+// 재사용 가능한 연락처 정보 컴포넌트 (지오랩스 템플릿용)
+const ContactInfo = ({ icon, text, top, commonStyles }) => {
+    const iconSizeMm = 3.322;
+    return (
+        <>
+            <div style={{
+                position: 'absolute',
+                left: '37.372mm',
+                top: top,
+                width: `${iconSizeMm}mm`,
+                height: `${iconSizeMm}mm`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-start'
+            }}>
+                <img src={icon} alt="" style={{ width: '100%', height: '100%' }} />
+            </div>
+            <div style={{
+                ...commonStyles.contact,
+                position: 'absolute',
+                left: '42.23mm',
+                top: top,
+                color: '#000000',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-start'
+            }}>
+                <span>{text}</span>
+            </div>
+        </>
+    );
+};
+
+
+const App = () => {
+  // 사용자 입력 데이터 상태
+  const [formData, setFormData] = useState({
+    // 기본 템플릿(지오랩스)에 기반한 초기 상태
+    title: '공간정보기술팀 / 사원',
+    titleEnglish: 'Geospatial / Manager',
+    name: '김 민 지',
+    nameEnglish: 'Kim Minji',
+    phone: '070 5228 4373',
+    mobile: '010 1234 5678',
+    email: 'Newjeans@geolabs.co.kr',
+    address: '10071, 경기도 김포시 김포한강 10로 133번길 127 M204호',
+    addressEnglish: 'Geolabs M204, 127 Gimpohangang 10-ro 133beon-gil, Gimpo, Gyeonggi-do, korea 10071',
+    branchAddress: '',
+    branchAddressEnglish: '',
+  });
+
+  const [zoomLevel, setZoomLevel] = useState(1.5);
+  const [isReady, setIsReady] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState('Geolabs'); // 초기 템플릿 선택
+  
+  // Base64 이미지 상태
+  const [geolabsAssets, setGeolabsAssets] = useState({});
+  const [joongangAssets, setJoongangAssets] = useState({});
+
+  // 이메일 내용 모달의 가시성 상태
+  const [showEmailContentModal, setShowEmailContentModal] = useState(false);
+  // 복사할 textarea 참조
+  const emailContentRef = useRef(null);
+
+  // 컴포넌트가 마운트될 때 모든 이미지 에셋을 로드합니다.
+  useEffect(() => {
+    const loadAssets = async () => {
+      try {
+        const toBase64 = async (url) => {
+          const response = await fetch(url);
+          const blob = await response.blob();
+          return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result.split(',')[1]);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        };
+
+        // 지오랩스 에셋
+        const [geolabsFrontBg, geolabsBackBg, geolabsLogo, phoneIcon, mobileIcon, emailIcon] = await Promise.all([
+          toBase64('https://i.imgur.com/c0NONFH.png'),
+          toBase64('https://i.imgur.com/3iasJjP.png'),
+          toBase64('https://i.imgur.com/G8wov04.png'),
+          toBase64('https://i.imgur.com/ZaEcJbt.png'),
+          toBase64('https://i.imgur.com/fVfy7ur.png'),
+          toBase64('https://i.imgur.com/XtEWjZD.png')
+        ]);
+        setGeolabsAssets({ geolabsFrontBg, geolabsBackBg, geolabsLogo, phoneIcon, mobileIcon, emailIcon });
+        
+        // 중앙지도 에셋: 올바른 배경 및 로고 이미지 사용
+        const [joongangFrontBg, joongangBackBg, joongangFrontLogo, joongangBackLogo] = await Promise.all([
+            toBase64('https://i.imgur.com/CObWYsX.jpeg'),
+            toBase64('https://i.imgur.com/CObWYsX.jpeg'),
+            toBase64('https://i.imgur.com/z34x2VK.png'),
+            toBase64('https://i.imgur.com/tfOgNBj.png'),
+        ]);
+        setJoongangAssets({ joongangFrontBg, joongangBackBg, joongangFrontLogo, joongangBackLogo });
+
+        setIsReady(true);
+      } catch (error) {
+        console.error('에셋 로드 오류:', error);
+      }
+    };
+    loadAssets();
+  }, []);
+  
+  // 폼 입력 변경 처리
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prevData => ({
+      ...prevData,
+      [name]: value,
+    }));
+  };
+  
+  // 템플릿 변경 및 기본값 업데이트 처리
+  const handleTemplateChange = (template) => {
+    setSelectedTemplate(template);
+    if (template === 'Joongang') {
+      setFormData({
+        title: '공간정보사업팀 / 사원',
+        titleEnglish: 'Geospatial Business / Manager',
+        name: '강 해 린',
+        nameEnglish: 'KANG HAE RIN',
+        phone: '02 730 9191',
+        mobile: '010 1234 5678',
+        email: 'Newjeans@chungang.co.kr',
+        address: '경기도 김포시 태장로 755, 221호 (김포G타워)',
+        addressEnglish: '#221, 755, Taejang-ro, Gimpo-si, Gyeonggi-do',
+        branchAddress: '서울시 강서구 화곡로 68길 82, 407호 (강서IT밸리)',
+        branchAddressEnglish: '#407, 82, Hwagok-ro, 68-gil, Gangseo-gu, Seoul',
+      });
+    } else {
+      setFormData({
+        title: '공간정보기술팀 / 사원',
+        titleEnglish: 'Geospatial / Manager',
+        name: '김 민 지',
+        nameEnglish: 'Kim Minji',
+        phone: '070 5228 4373',
+        mobile: '010 1234 5678',
+        email: 'Newjeans@geolabs.co.kr',
+        address: '10071, 경기도 김포시 김포한강 10로 133번길 127 M204호',
+        addressEnglish: 'Geolabs M204, 127 Gimpohangang 10-ro 133beon-gil, Gimpo, Gyeonggi-do, korea 10071',
+        branchAddress: '',
+        branchAddressEnglish: '',
+      });
+    }
+  };
+  
+  // 줌 기능 처리
+  const handleZoomIn = () => {
+    setZoomLevel(prevZoom => Math.min(prevZoom + 0.1, 2));
+  };
+
+  const handleZoomOut = () => {
+    setZoomLevel(prevZoom => Math.max(prevZoom - 0.1, 0.5));
+  };
+
+  // 이메일 내용 모달 표시 함수
+  const handleRequestClick = () => {
+    setShowEmailContentModal(true);
+  };
+  
+  // 이메일 내용을 클립보드에 복사하는 함수
+  const handleCopy = () => {
+    if (emailContentRef.current) {
+      emailContentRef.current.select();
+      document.execCommand('copy');
+      const originalText = emailContentRef.current.value;
+      emailContentRef.current.value = '✔ 복사 완료되었습니다.';
+      setTimeout(() => {
+        if (emailContentRef.current) {
+          emailContentRef.current.value = originalText;
+        }
+      }, 1500);
+    }
+  };
+
+  // 메일 링크를 여는 함수
+  const handleSendMail = () => {
+    const mailLink = `https://group.geostory.co.kr/#/popup?popType=Y&callComp=UDAP001&mailKind=link&to=s1163v@geolabs.co.kr&subject=명함신청`;
+    window.open(mailLink, '_blank');
+  };
+
+  // 선택된 템플릿에 따라 템플릿 스타일 및 데이터를 정의하는 useMemo
+  const currentTemplate = useMemo(() => {
+    const commonStyles = {
+        // 지오랩스 템플릿의 원래 글꼴 두께와 크기 복원
+        name: { fontSize: '14.748pt', fontWeight: 600, fontFamily: 'Pretendard, sans-serif' },
+        title: { fontSize: '6.24pt', fontWeight: 400, fontFamily: 'Pretendard, sans-serif' },
+        nameEnglish: { fontSize: '6.807pt', fontWeight: 700, fontFamily: 'Pretendard, sans-serif' },
+        address: { fontSize: '7.221pt', fontWeight: 400, fontFamily: 'Pretendard, sans-serif' },
+        contact: { fontSize: '7.371pt', fontWeight: 500, fontFamily: 'Pretendard, sans-serif' }
+    };
+    
+    // 다중 줄 표시를 위한 주소 분할
+    const breakPointKR = 27;
+    const addressLinesKR = [
+      formData.address.substring(0, breakPointKR),
+      formData.address.substring(breakPointKR)
+    ];
+    
+    const breakPointEN = formData.addressEnglish.indexOf('10-ro') + '10-ro'.length;
+    const addressLinesEN = [
+      formData.addressEnglish.substring(0, breakPointEN),
+      formData.addressEnglish.substring(breakPointEN)
+    ];
+    
+    // 카드 모서리 스타일
+    const cardRoundedClass = selectedTemplate === 'Geolabs' ? 'rounded-xl' : '';
+    
+    // 서비스 텍스트용 글꼴 스타일, Regular 두께로 조정
+    const serviceTextFont = {
+      fontSize: '5.977pt', 
+      fontWeight: 400, 
+      fontFamily: 'Pretendard, sans-serif',
+      lineHeight: '1.2'
+    };
+    
+    // 원래 서비스 텍스트로 복원
+    const serviceTextKR = `공간정보시스템개발 / 지하시설물측량 / 수치지형도제작 / 영상처리 / 스마트시티 / R&D`;
+    const serviceTextEN = `GIS-System / Underground-Facility / Digital-Mapping / Photogrammetry / Smart-city / R&D`;
+
+    if (selectedTemplate === 'Geolabs') {
+      return {
+        frontBg: geolabsAssets.geolabsFrontBg,
+        backBg: geolabsAssets.geolabsBackBg,
+        logo: geolabsAssets.geolabsLogo,
+        phoneIcon: geolabsAssets.phoneIcon,
+        mobileIcon: geolabsAssets.mobileIcon,
+        emailIcon: geolabsAssets.emailIcon,
+        cardColor: '#FFFFFF',
+        nameColor: '#000000',
+        contactColor: '#000000',
+        frontContent: (
+          <>
+            {/* 로고 요소 */}
+            <img
+              src={`data:image/png;base64,${geolabsAssets.geolabsLogo}`}
+              alt="GEO LABS Logo"
+              style={{
+                position: 'absolute',
+                left: '9.195mm',
+                top: '7.955mm', 
+                width: '23.61mm',
+                height: '6.089mm'
+              }}
+            />
+
+            {/* 부서 및 직책 (한글) */}
+            <div style={{ ...commonStyles.title, position: 'absolute', left: '8.802mm', top: '17.5mm', color: '#000000' }}>
+              {formData.title}
+            </div>
+
+            {/* 이름 (한글) */}
+            <div style={{ position: 'absolute', left: '8.802mm', top: '20mm' }}>
+              <div style={{ ...commonStyles.name, color: '#000000' }}>{formData.name}</div>
+            </div>
+            
+            {/* 이름 (영어) - 앞면으로 되돌림 */}
+            <div style={{ ...commonStyles.nameEnglish, position: 'absolute', left: '9.067mm', top: '42.071mm', color: '#000000' }}>
+              {formData.nameEnglish}
+            </div>
+            
+            {/* 주소 */}
+            <div style={{ ...commonStyles.address, position: 'absolute', left: '37.484mm', top: '28.623mm', color: '#000000', letterSpacing: '-0.02em' }}>
+              {addressLinesKR[0]}<br />
+              {addressLinesKR[1]}
+            </div>
+            <div style={{ ...commonStyles.address, position: 'absolute', left: '37.484mm', top: '38.142mm', color: '#000000', letterSpacing: '-0.044em' }}>
+              {addressLinesEN[0]}<br />
+              {addressLinesEN[1]}
+            </div>
+            
+            {/* 연락처 아이콘 및 텍스트 */}
+            <ContactInfo 
+              icon={`data:image/png;base64,${geolabsAssets.phoneIcon}`} 
+              text={formData.phone} 
+              top='9.403mm' 
+              commonStyles={commonStyles}
+            />
+            <ContactInfo 
+              icon={`data:image/png;base64,${geolabsAssets.mobileIcon}`} 
+              text={formData.mobile} 
+              top='14.943mm'
+              commonStyles={commonStyles}
+            />
+            <ContactInfo 
+              icon={`data:image/png;base64,${geolabsAssets.emailIcon}`} 
+              text={formData.email} 
+              top='20.271mm'
+              commonStyles={commonStyles}
+            />
+          </>
+        ),
+        backContent: (
+          <>
+            {/* 이름 (영어) - 뒷면에서 제거 */}
+          </>
+        )
+      };
+    } else if (selectedTemplate === 'Joongang') {
+      const horizontalPadding = (94 - 80.129) / 2; // 80.129mm 너비에 대한 패딩 계산
+      return {
+        frontBg: joongangAssets.joongangFrontBg,
+        backBg: joongangAssets.joongangBackBg,
+        cardColor: '#2C3A89',
+        nameColor: '#FFFFFF',
+        contactColor: '#FFFFFF',
+        frontContent: (
+          <>
+            {/* 이름 (한글) */}
+            <div style={{ 
+              position: 'absolute', 
+              left: '37.554mm', 
+              top: '7.752mm',
+              fontSize: '14.95pt', 
+              fontWeight: 800, // ExtraBold
+              fontFamily: 'Noto Sans ExtraBold, sans-serif', 
+              color: '#000000' 
+            }}>
+              {formData.name}
+            </div>
+
+            {/* 부서 및 직책 (한글) */}
+            <div style={{ 
+              position: 'absolute', 
+              left: '37.554mm', 
+              top: '14.525mm',
+              fontSize: '6.9pt', 
+              fontWeight: 600, // SemiBold
+              fontFamily: 'Pretendard, sans-serif', 
+              color: '#000000' 
+            }}>
+              {formData.title}
+            </div>
+
+            {/* 휴대폰 번호 */}
+            <div style={{ 
+                position: 'absolute', 
+                left: '37.554mm', 
+                top: '23.272mm',
+                fontSize: '6.9pt', 
+                fontWeight: 600,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#000000' 
+            }}>
+                {formData.mobile}
+            </div>
+            
+            {/* 이메일 */}
+            <div style={{
+                position: 'absolute',
+                left: '56.9mm',
+                top: '23.272mm',
+                fontSize: '6.9pt',
+                fontWeight: 600,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#000000'
+            }}>
+                {formData.email}
+            </div>
+
+            {/* 연락처 텍스트 (앞면) */}
+            <div style={{ 
+                position: 'absolute', 
+                left: '37.554mm', 
+                top: '19.469mm', 
+                fontSize: '7pt', 
+                fontWeight: 700, 
+                fontFamily: 'Pretendard, sans-serif', 
+                color: '#0f599f',
+                letterSpacing: '-0.02em'
+              }}>
+                연락처
+            </div>
+            {/* 이메일 텍스트 (앞면) */}
+            <div style={{
+                position: 'absolute',
+                left: '56.9mm',
+                top: '19.469mm',
+                fontSize: '7pt',
+                fontWeight: 700,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#0f599f',
+                letterSpacing: '-0.02em'
+            }}>
+                이메일
+            </div>
+            {/* 홈페이지 텍스트 (앞면) */}
+            <div style={{
+                position: 'absolute',
+                left: '37.675mm',
+                top: '31.316mm',
+                fontSize: '6pt',
+                fontWeight: 700,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#0f599f',
+                letterSpacing: '-0.02em'
+            }}>
+                홈페이지
+            </div>
+            {/* 유선 텍스트 (앞면) */}
+            <div style={{
+                position: 'absolute',
+                left: '37.675mm',
+                top: '34.852mm',
+                fontSize: '6pt',
+                fontWeight: 700,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#0f599f',
+                letterSpacing: '-0.02em'
+            }}>
+                유선
+            </div>
+            {/* '본사' 텍스트 (앞면) */}
+            <div style={{
+                position: 'absolute',
+                left: '37.675mm',
+                top: '38.388mm',
+                fontSize: '6pt',
+                fontWeight: 700,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#0f599f',
+                letterSpacing: '-0.02em'
+            }}>
+                본사
+            </div>
+             {/* '분소' 텍스트 (앞면) */}
+            <div style={{
+                position: 'absolute',
+                left: '37.675mm',
+                top: '41.67mm',
+                fontSize: '6pt',
+                fontWeight: 700,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#0f599f',
+                letterSpacing: '-0.02em'
+            }}>
+                분소
+            </div>
+            
+            {/* www.chungangatlas.co.kr - 앞면 */}
+            <div style={{
+                position: 'absolute',
+                left: '46.242mm', 
+                top: '31.316mm',
+                fontSize: '6pt',
+                fontWeight: 400,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#000000'
+            }}>
+                www.chungangatlas.co.kr
+            </div>
+            
+            {/* 유선 전화번호 - 새 위치 */}
+            <div style={{
+              position: 'absolute',
+              left: '42.237mm',
+              top: '34.852mm',
+              fontSize: '6pt',
+              fontWeight: 400,
+              fontFamily: 'Pretendard, sans-serif',
+              color: '#000000'
+            }}>
+                {formData.phone}
+            </div>
+
+            {/* 주소 (한글) - 새 위치 및 스타일 */}
+            <div style={{
+                position: 'absolute',
+                left: '42.237mm',
+                top: '38.388mm',
+                fontSize: '6pt',
+                fontWeight: 400, // Regular
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#000000',
+                letterSpacing: '-0.02em' // -20
+            }}>
+                {formData.address}
+            </div>
+            
+            {/* 분소주소 (한글) - 신규 */}
+            <div style={{
+                position: 'absolute',
+                left: '42.237mm',
+                top: '41.67mm',
+                fontSize: '6pt',
+                fontWeight: 400, // Regular
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#000000',
+                letterSpacing: '-0.02em' // -20
+            }}>
+                {formData.branchAddress}
+            </div>
+
+            {/* 중앙지도 앞면 로고 */}
+            <img
+              src={`data:image/png;base64,${joongangAssets.joongangFrontLogo}`}
+              alt="JOONGANG Logo"
+              style={{
+                position: 'absolute',
+                left: '7.396mm',
+                top: '14.934mm',
+                width: '24.833mm',
+                height: '18.284mm'
+              }}
+            />
+            {/* 서비스 텍스트 (앞면) - 하단 위치 조정 */}
+            <div style={{
+              ...serviceTextFont,
+              position: 'absolute',
+              bottom: '2.9mm', // -1mm
+              width: `${80.129}mm`,
+              left: `${horizontalPadding}mm`,
+              color: '#FFFFFF',
+              textAlign: 'center',
+              letterSpacing: '-0.04em'
+            }}>
+              {serviceTextKR}
+            </div>
+          </>
+        ),
+        backContent: (
+            <>
+            {/* 이름 (영어) */}
+            <div style={{ 
+              position: 'absolute', 
+              left: '37.554mm', 
+              top: '7.752mm',
+              fontSize: '14.95pt', 
+              fontWeight: 800, // ExtraBold
+              fontFamily: 'Pretendard, sans-serif', 
+              color: '#000000',
+              fontStyle: 'normal'
+            }}>
+              {formData.nameEnglish}
+            </div>
+
+            {/* 부서 및 직책 (영어) */}
+            <div style={{ 
+              position: 'absolute', 
+              left: '37.554mm', 
+              top: '14.525mm',
+              fontSize: '6.9pt', 
+              fontWeight: 600, // SemiBold
+              fontFamily: 'Pretendard, sans-serif', 
+              color: '#000000' 
+            }}>
+              {formData.titleEnglish}
+            </div>
+
+            {/* 휴대폰 번호 */}
+            <div style={{ 
+                position: 'absolute', 
+                left: '37.554mm', 
+                top: '23.272mm',
+                fontSize: '6.9pt', 
+                fontWeight: 600,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#000000' 
+            }}>
+                {formData.mobile}
+            </div>
+            
+            {/* 이메일 */}
+            <div style={{
+                position: 'absolute',
+                left: '56.9mm',
+                top: '23.272mm',
+                fontSize: '6.9pt',
+                fontWeight: 600,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#000000'
+            }}>
+                {formData.email}
+            </div>
+            
+            {/* Mobile 텍스트 (뒷면) */}
+            <div style={{ 
+                position: 'absolute', 
+                left: '37.554mm', 
+                top: '19.469mm', 
+                fontSize: '7pt', 
+                fontWeight: 700, 
+                fontFamily: 'Pretendard, sans-serif', 
+                color: '#0f599f',
+                letterSpacing: '-0.02em'
+              }}>
+                Mobile
+            </div>
+            {/* E-mail 텍스트 (뒷면) */}
+            <div style={{
+                position: 'absolute',
+                left: '56.9mm',
+                top: '19.469mm',
+                fontSize: '7pt',
+                fontWeight: 700,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#0f599f',
+                letterSpacing: '-0.02em'
+            }}>
+                E-mail
+            </div>
+            {/* WEB 텍스트 (뒷면) */}
+            <div style={{
+                position: 'absolute',
+                left: '37.675mm',
+                top: '31.316mm',
+                fontSize: '6pt',
+                fontWeight: 700,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#0f599f',
+                letterSpacing: '-0.02em'
+            }}>
+                WEB
+            </div>
+            {/* TEL 텍스트 (뒷면) */}
+            <div style={{
+                position: 'absolute',
+                left: '37.675mm',
+                top: '34.852mm',
+                fontSize: '6pt',
+                fontWeight: 700,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#0f599f',
+                letterSpacing: '-0.02em'
+            }}>
+                TEL
+            </div>
+            {/* HQ 텍스트 (뒷면) */}
+            <div style={{
+                position: 'absolute',
+                left: '37.675mm',
+                top: '38.388mm',
+                fontSize: '6pt',
+                fontWeight: 700,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#0f599f',
+                letterSpacing: '-0.02em'
+            }}>
+                <span style={{color: '#0f599f'}}>HQ</span>
+            </div>
+            {/* BR 텍스트 (뒷면) */}
+            <div style={{
+                position: 'absolute',
+                left: '37.675mm',
+                top: '41.67mm',
+                fontSize: '6pt',
+                fontWeight: 700,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#0f599f',
+                letterSpacing: '-0.02em'
+            }}>
+                <span style={{color: '#0f599f'}}>BR</span>
+            </div>
+            
+            {/* www.chungangatlas.co.kr - 뒷면, x-위치를 43.038 mm로 수정 */}
+            <div style={{
+                position: 'absolute',
+                left: '43.038mm',
+                top: '31.316mm',
+                fontSize: '6pt',
+                fontWeight: 400,
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#000000'
+            }}>
+                www.chungangatlas.co.kr
+            </div>
+            
+            {/* 유선 전화번호 - 새 위치 (뒷면) */}
+            <div style={{
+              position: 'absolute',
+              left: '42.237mm',
+              top: '34.852mm',
+              fontSize: '6pt',
+              fontWeight: 400,
+              fontFamily: 'Pretendard, sans-serif',
+              color: '#000000'
+            }}>
+                {formData.phone}
+            </div>
+            
+            {/* 주소 (영어) - 새 위치 및 스타일 */}
+            <div style={{
+                position: 'absolute',
+                left: '42.237mm',
+                top: '38.388mm',
+                fontSize: '6pt',
+                fontWeight: 400, // Regular
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#000000',
+                letterSpacing: '-0.02em' // -20
+            }}>
+                {formData.addressEnglish}
+            </div>
+            
+            {/* 분소주소 (영어) - 신규 */}
+            <div style={{
+                position: 'absolute',
+                left: '42.237mm',
+                top: '41.67mm',
+                fontSize: '6pt',
+                fontWeight: 400, // Regular
+                fontFamily: 'Pretendard, sans-serif',
+                color: '#000000',
+                letterSpacing: '-0.02em' // -20
+            }}>
+                {formData.branchAddressEnglish}
+            </div>
+
+            {/* 중앙지도 뒷면 로고 */}
+            <img
+              src={`data:image/png;base64,${joongangAssets.joongangBackLogo}`}
+              alt="JOONGANG Logo"
+              style={{
+                position: 'absolute',
+                left: '7.396mm',
+                top: '14.934mm',
+                width: '24.755mm',
+                height: '17.879mm'
+              }}
+            />
+            {/* 서비스 텍스트 (뒷면) - 하단 위치 조정 */}
+            <div style={{
+              ...serviceTextFont,
+              position: 'absolute',
+              bottom: '2.9mm', // -1mm
+              width: `${80.129}mm`,
+              left: `${horizontalPadding}mm`,
+              color: '#FFFFFF',
+              textAlign: 'center',
+              letterSpacing: '-0.04em'
+            }}>
+              {serviceTextEN}
+            </div>
+            </>
+        )
+      };
+    }
+    return null;
+  }, [selectedTemplate, formData, geolabsAssets, joongangAssets]);
+
+  // 줌 레벨과 카드 크기에 따라 동적 상단 여백 계산
+  const cardHeight = 54;
+  const staticGap = 8;
+  const dynamicMarginTop = `${(cardHeight * (zoomLevel - 1) * 2.54 / 96) + staticGap}rem`;
+
+  return (
+    <div className="flex flex-col lg:flex-row p-4 min-h-screen bg-gray-100 font-sans antialiased text-gray-800">
+      {/* 라이브 미리보기를 위해 Pretendard 및 Noto Sans 글꼴을 로드하는 style 블록 추가 */}
+      <style>{`
+        @import url('https://cdn.jsdelivr.net/gh/Project-Noonnu/noonfonts_2107@1.1/Pretendard-Regular.css');
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@900&display=swap');
+        @font-face {
+            font-family: 'Pretendard';
+            src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/noonfonts_2107@1.1/Pretendard-Thin.woff') format('woff');
+            font-weight: 100;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Pretendard';
+            src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/noonfonts_2107@1.1/Pretendard-ExtraLight.woff') format('woff');
+            font-weight: 200;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Pretendard';
+            src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/noonfonts_2107@1.1/Pretendard-Light.woff') format('woff');
+            font-weight: 300;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Pretendard';
+            src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/noonfonts_2107@1.1/Pretendard-Regular.woff') format('woff');
+            font-weight: 400;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Pretendard';
+            src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/noonfonts_2107@1.1/Pretendard-Medium.woff') format('woff');
+            font-weight: 500;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Pretendard';
+            src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/noonfonts_2107@1.1/Pretendard-SemiBold.woff') format('woff');
+            font-weight: 600;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Pretendard';
+            src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/noonfonts_2107@1.1/Pretendard-Bold.woff') format('woff');
+            font-weight: 700;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Pretendard';
+            src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/noonfonts_2107@1.1/Pretendard-ExtraBold.woff') format('woff');
+            font-weight: 800;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Pretendard';
+            src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/noonfonts_2107@1.1/Pretendard-Black.woff') format('woff');
+            font-weight: 900;
+            font-display: swap;
+        }
+      `}</style>
+      {/* 사용자 입력용 사이드바 */}
+      <div className="w-full lg:w-1/3 p-6 bg-white rounded-2xl shadow-xl flex flex-col space-y-6 mb-8 lg:mb-0 lg:mr-8">
+        <h2 className="text-2xl font-bold text-center">개인정보 입력</h2>
+        <div className="grid grid-cols-1 gap-4">
+          <InputGroup label="부서 및 직책 (한글)" name="title" value={formData.title} onChange={handleInputChange} />
+          {/* 영어 직책 입력 필드는 중앙지도 템플릿 선택 시에만 렌더링 */}
+          {selectedTemplate === 'Joongang' && (
+            <InputGroup label="부서 및 직책 (영문)" name="titleEnglish" value={formData.titleEnglish} onChange={handleInputChange} />
+          )}
+          <InputGroup label="이름 (한글)" name="name" value={formData.name} onChange={handleInputChange} />
+          <InputGroup label="이름 (영어)" name="nameEnglish" value={formData.nameEnglish} onChange={handleInputChange} />
+          <InputGroup label="전화번호" name="phone" value={formData.phone} onChange={handleInputChange} />
+          <InputGroup label="휴대폰" name="mobile" value={formData.mobile} onChange={handleInputChange} />
+          <InputGroup label="이메일" name="email" value={formData.email} onChange={handleInputChange} />
+          <InputGroup label="주소 (한글)" name="address" value={formData.address} onChange={handleInputChange} />
+          <InputGroup label="주소 (영어)" name="addressEnglish" value={formData.addressEnglish} onChange={handleInputChange} />
+          {/* 중앙지도 템플릿을 위한 새 주소 필드 */}
+          {selectedTemplate === 'Joongang' && (
+            <>
+              <InputGroup label="분소주소 (한글)" name="branchAddress" value={formData.branchAddress} onChange={handleInputChange} />
+              <InputGroup label="분소주소 (영어)" name="branchAddressEnglish" value={formData.branchAddressEnglish} onChange={handleInputChange} />
+            </>
+          )}
+        </div>
+        
+        {/* 템플릿 선택 섹션 */}
+        <div className="pt-6 border-t border-gray-200">
+          <h2 className="text-2xl font-bold text-center mb-4">템플릿 선택</h2>
+          <div className="flex flex-col space-y-4">
+            <TemplateCard
+              title="지오랩스"
+              description="지오랩스 주식회사의 명함 디자인"
+              image={`data:image/png;base64,${geolabsAssets.geolabsBackBg}`}
+              selected={selectedTemplate === 'Geolabs'}
+              onClick={() => handleTemplateChange('Geolabs')}
+            />
+            <TemplateCard
+              title="중앙지도"
+              description="주식회사 중앙지도의 명함 디자인"
+              image={`data:image/png;base64,${joongangAssets.joongangBackBg}`}
+              selected={selectedTemplate === 'Joongang'}
+              onClick={() => handleTemplateChange('Joongang')}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* 카드 미리보기 및 다운로드 메인 콘텐츠 */}
+      <div className="w-full lg:w-2/3 p-6 bg-white rounded-2xl shadow-xl flex flex-col items-center">
+        <div className="w-full flex justify-between items-center mb-6">
+          <h2 className="text-2xl font-bold">명함 미리보기</h2>
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={handleZoomOut}
+              className="px-3 py-1 bg-gray-200 text-gray-800 rounded-full hover:bg-gray-300 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2"
+            >
+              -
+            </button>
+            <span className="text-sm font-semibold">{Math.round(zoomLevel * 100)}%</span>
+            <button
+              onClick={handleZoomIn}
+              className="px-3 py-1 bg-gray-200 text-gray-800 rounded-full hover:bg-gray-300 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            >
+              +
+            </button>
+            <button
+              onClick={handleRequestClick}
+              className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z" />
+                <path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z" />
+              </svg>
+              <span>명함 신청하기</span>
+            </button>
+          </div>
+        </div>
+        
+        {/* 명함 미리보기 영역 - 앞면과 뒷면 모두 포함 */}
+        <div className="flex-grow flex flex-col items-center justify-center p-4">
+          {isReady && currentTemplate && (
+            <>
+              {/* 명함 앞면 */}
+              <div
+                id="businessCardFront"
+                className={`relative w-[94mm] h-[54mm] bg-white flex flex-col p-4 border border-gray-300 shadow-lg transition-transform duration-200 ${selectedTemplate === 'Geolabs' ? 'rounded-xl' : ''}`}
+                style={{ 
+                  backgroundImage: `url('data:image/png;base64,${currentTemplate.frontBg}')`, 
+                  backgroundSize: 'cover',
+                  transform: `scale(${zoomLevel})`,
+                  transformOrigin: 'center center'
+                }}
+              >
+                {currentTemplate.frontContent}
+              </div>
+              
+              {/* 명함 뒷면 */}
+              <div
+                id="businessCardBack"
+                className={`relative w-[94mm] h-[54mm] bg-white flex flex-col border border-gray-300 shadow-lg transition-transform duration-200 ${selectedTemplate === 'Geolabs' ? 'rounded-xl' : ''}`}
+                style={{
+                  backgroundImage: `url('data:image/png;base64,${currentTemplate.backBg}')`,
+                  backgroundSize: 'cover',
+                  transform: `scale(${zoomLevel})`,
+                  transformOrigin: 'center center',
+                  marginTop: dynamicMarginTop
+                }}
+              >
+              {currentTemplate.backContent}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      
+      {/* 이메일 내용 모달 */}
+      {showEmailContentModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center z-50 transition-opacity duration-300">
+          <div className="bg-white p-6 rounded-lg shadow-xl max-w-lg mx-auto transform transition-transform duration-300 scale-100">
+            <h3 className="text-xl font-bold mb-4">해당 내용을 메일로 첨부해 주세요</h3>
+            <div className="space-y-4">
+              <div>
+                <textarea
+                  ref={emailContentRef}
+                  readOnly
+                  className="w-full p-2 border border-gray-300 rounded-lg bg-gray-100 text-gray-800 h-40 resize-none"
+                  value={`
+부서/직책: ${formData.title}
+부서/직책(영문): ${formData.titleEnglish}
+이름(한글): ${formData.name}
+이름(영어): ${formData.nameEnglish}
+전화번호: ${formData.phone}
+휴대폰: ${formData.mobile}
+이메일: ${formData.email}
+주소(한글): ${formData.address}
+주소(영어): ${formData.addressEnglish}
+분소주소(한글): ${formData.branchAddress}
+분소주소(영어): ${formData.branchAddressEnglish}
+                  `.trim()}
+                />
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end space-x-3">
+              <button
+                onClick={handleCopy}
+                className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                복사하기
+              </button>
+              <button
+                onClick={handleSendMail}
+                className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-green-500"
+              >
+                메일 보내기
+              </button>
+              <button
+                onClick={() => setShowEmailContentModal(false)}
+                className="px-4 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-500"
+              >
+                닫기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+
+export default App;
